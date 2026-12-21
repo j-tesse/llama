@@ -14,7 +14,7 @@ DESTINATION="$MODELS_DIR/$NAME"
 mkdir -p "$DESTINATION"
 # root for apk; chown back to us at the end
 list="https://huggingface.co/$REPOSITORY/resolve/main/$INCLUDE\n  out=$INCLUDE\n"
-for f in "${DRAFT_FILES[@]}"; do list+="https://huggingface.co/$DRAFT_REPOSITORY/resolve/main/$f\n  out=$f\n"; done
+for f in "${DRAFT_FILES[@]:-}"; do [ -n "$f" ] || continue list+="https://huggingface.co/$DRAFT_REPOSITORY/resolve/main/$f\n  out=$f\n"; done
 printf "$list" >"$DESTINATION/.aria2-input"
 docker run --rm -v "$DESTINATION:/out" alpine:3 sh -c "
   apk add -q --no-cache aria2 && \

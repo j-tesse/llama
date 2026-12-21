@@ -51,11 +51,11 @@ say "VRAM free (${used} MiB used)"
 
 # 2. Create.
 say "creating container for $ALIAS (model load can take minutes)"
-# --restart no: vLLM's container is `unless-stopped` and also binds 8000;
-# two auto-restarting containers would race for the port after a reboot.
+# unless-stopped, like vLLM: start.sh/stop.sh `docker stop` the other side,
+# so only the last-started of the two comes back after a reboot.
 docker run -d --name "$CONTAINER" \
   --runtime nvidia --gpus all \
-  --restart no \
+  --restart unless-stopped \
   -v "${MODELS_DIR}/${NAME}:/model:ro" \
   -p "${PORT}:${PORT}" \
   --ipc=host \
