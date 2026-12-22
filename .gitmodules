@@ -1,3 +1,6 @@
 [submodule "llama.cpp"]
 	path = llama.cpp
 	url = https://github.com/ggml-org/llama.cpp
+[submodule "chonk.cpp"]
+	path = chonk.cpp
+	url = https://github.com/V3sr/chonk.cpp

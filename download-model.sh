@@ -30,7 +30,7 @@ docker run --rm \
   python:3.12-slim \
   sh -c "pip install --quiet --user huggingface_hub && \
          /tmp/.local/bin/hf download '$REPOSITORY' \
-           --include '$INCLUDE' \
+           $(printf -- "--include '%s' " $INCLUDE) \
            --local-dir /out \
            --max-workers $MAX_WORKERS"
 
