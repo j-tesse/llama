@@ -1,7 +1,7 @@
 # llama
 Test-bench for running quantized models with `llama.cpp` in docker, **one model at a time**.
 The model under test is defined in `model.conf`; per-model findings live in `models/<NAME>.md`.
-Current model: **Mistral 5 Nano 95B-A7B Preview** → `models/mistral-5-nano.md`.
+Current model: **Mistral 5 Nano 95B-A7B Preview** → `models/mistral-5-nano.md`, engine **chonk.cpp**.
 
 Serves an OpenAI-compatible API on **port 8000** as a drop-in replacement for the vLLM service.
 
@@ -22,9 +22,11 @@ llama/
 ├── model.conf          THE model under test: repo, files, alias, ctx, model-specific server args
 ├── models/<NAME>.md    findings per model (fit, tuning tables, dead ends)
 ├── llama.cpp/          upstream submodule, pinned to a release tag (b13467). Never edited.
-├── build.sh            builds upstream's .devops/cuda.Dockerfile (target: server) via build args
+├── chonk.cpp/          V3sr/chonk.cpp submodule (v2.0.1): llama.cpp patch stack + MoE expert cache. Never edited.
+├── chonk.Dockerfile    builds chonk.cpp from source (its build script fetches llama.cpp at its pinned base SHA)
+├── build.sh            builds ENGINE's image: llama.cpp → upstream .devops/cuda.Dockerfile, chonk.cpp → chonk.Dockerfile
 ├── build-async.sh      start|status [--json]|wait|log|stop — build takes ~10-20min
-├── update.sh           latest llama.cpp tag → rebuild → rm containers on old image → restart if it was running
+├── update.sh           llama.cpp engine only: latest llama.cpp tag → rebuild → rm containers on old image → restart if it was running
 ├── download-model.sh   throw-away container pulls the GGUF into ~/models/gguf/<NAME>
 ├── download-aria2.sh   fallback when xet stalls: aria2 (16 conns, resumable), single literal file in INCLUDE
 ├── verify-model.sh     shard count + GGUF magic check
@@ -46,7 +48,10 @@ No custom Dockerfile: upstream's `.devops/cuda.Dockerfile` already does what we 
 `<file>.patched.<ext>` here plus a thin Dockerfile that `COPY`s it over the submodule — never edit
 `llama.cpp/` in place.
 
-Image tags per build: `llama-cpp:b<N>`, `:<upstream-describe>`, `:latest`. `build.number` bumps only on
+`ENGINE` in `model.conf` (`llama.cpp` | `chonk.cpp`) picks submodule + image (`llama-cpp` | `chonk-cpp`);
+`start.sh`/`tune.sh` run `<engine>-cpp:latest`. `SERVER_ENV` (`model.conf`) → `docker run --env` (chonk is tuned by env).
+
+Image tags per build: `<engine>-cpp:b<N>`, `:<upstream-describe>`, `:latest`. `build.number` bumps only on
 success. Container: `llama_cpp` (fixed name, so `stop.sh` finds it regardless of model).
 
 ## Switching to the next model
@@ -65,11 +70,9 @@ Details and numbers in `models/deepseek-v4-flash.md`.
   blocks carry `*_exps` before picking N.
 - **Prefill is PCIe-bound**: op-offload streams RAM-resident experts to the GPU once per ubatch, so big
   `-b/-ub` is the biggest prefill lever; free VRAM goes to ubatch buffers before extra expert layers.
-- **Never `--no-mmap` / `--load-mode none` / `--mlock` at 96gb**: pinned host memory is 1.7x faster at
-  prefill but unreclaimable; the OOM killer took the `claude` agent. mmap degrades to NVMe paging instead.
-  Expect a slow first request after start (weights page in lazily).
 - **Decode is RAM-bandwidth-bound** with experts in RAM; speculative decoding / MTP can't win when
-  routing is sparse (adjacent tokens hit disjoint experts). `--moe-cache-mib` thrashed for the same reason.
+  routing is sparse (adjacent tokens hit disjoint experts). Upstream `--moe-cache-mib` thrashed on DeepSeek;
+  chonk.cpp's cache on Mistral 5 doubled decode and made MTP a +20% win (`models/mistral-5-nano.md`).
 - `--threads 12`: physical cores only; SMT siblings thrash cache. 10/12/16 measured identical.
 
 ### Models live in `~/models/gguf/<NAME>`, NOT the HF cache
@@ -83,6 +86,7 @@ anyway rather than the hub's blobs/snapshots symlink layout.
 - `--restart unless-stopped`, same as vLLM: both bind 8000, but `start.sh`/`stop.sh` `docker stop` the
   other side, and an explicitly stopped container stays down — only the last-started one returns after reboot.
   Don't `docker kill`/`rm -f` vLLM instead of `stop`, or both would race for the port.
+- `--memory 64g` (`MEM_LIMIT`): a runaway (e.g. pinned host memory) OOM-kills the container, not the agent.
 - `--jinja`, `--flash-attn on`, `--parallel 1`, f16 KV (no `--cache-type-k/-v`) by default; a model can
   add/override flags via `SERVER_ARGS` in `model.conf`.
 - Health retries are generous — loading 100gb+ takes minutes.

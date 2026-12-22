@@ -6,19 +6,20 @@ cd "$(dirname "$0")"
 source ./model.conf
 
 # --- configuration ---------------------------------------------------------
-IMAGE="llama-cpp:latest"
+IMAGE="${ENGINE%.cpp}-cpp:latest"
+MEM_LIMIT=64g       # OOM kills the container, not the host/agent (pinned host memory is unreclaimable)
 CONTAINER="llama_tune"
 SERVE_CONTAINER="llama_cpp"
 MODELS_DIR="/home/joran/models/gguf"
 PORT=8000
 THREADS=12
+LOAD_MODE=none      # same as start.sh
 RESULTS="tune.results"
 
 # name|extra llama-server args, appended after model.conf's SERVER_ARGS (last flag wins)
 VARIANTS=(
-  "ncmoe22_ub6144  |-ncmoe 22 -b 6144 -ub 6144"
-  "ncmoe21_ub6144  |-ncmoe 21 -b 6144 -ub 6144"
-  "ncmoe23_ub8192  |-b 8192 -ub 8192"
+  "chonk_mtp2_mmap   |"
+  "chonk_mtp2_pinned |-lm none"
 )
 # ---------------------------------------------------------------------------
 
@@ -43,12 +44,13 @@ for v in "${VARIANTS[@]}"; do
   docker run -d --name "$CONTAINER" \
     --runtime nvidia --gpus all --restart no \
     -v "${MODELS_DIR}/${NAME}:/model:ro" -p "${PORT}:${PORT}" --ipc=host \
+    --memory "$MEM_LIMIT" "${SERVER_ENV[@]/#/--env=}" \
     --health-cmd "curl -f http://localhost:${PORT}/health || exit 1" \
     --health-interval 30s --health-start-interval 5s --health-timeout 5s \
     --health-retries 120 --health-start-period 30s \
     "$IMAGE" \
     --model "/model/${MODEL_FILE}" --alias "$ALIAS" \
-    --n-gpu-layers 999 --threads "$THREADS" --ctx-size "$CONTEXT_SIZE" \
+    --n-gpu-layers 999 --threads "$THREADS" --ctx-size "$CONTEXT_SIZE" --load-mode "$LOAD_MODE" \
     --parallel 1 --jinja --flash-attn on \
     --host 0.0.0.0 --port "$PORT" "${SERVER_ARGS[@]}" $args >/dev/null
 
