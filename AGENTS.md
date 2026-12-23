@@ -21,6 +21,7 @@ Serves an OpenAI-compatible API on **port 8000** as a drop-in replacement for th
 llama/
 ├── model.conf          THE model under test: repo, files, alias, ctx, model-specific server args
 ├── models/<NAME>.md    findings per model (fit, tuning tables, dead ends)
+├── templates/          chat-template overrides, mounted at /templates; select via `--chat-template-file` in SERVER_ARGS
 ├── llama.cpp/          upstream submodule, pinned to a release tag (b13467). Never edited.
 ├── chonk.cpp/          V3sr/chonk.cpp submodule (v2.0.1): llama.cpp patch stack + MoE expert cache. Never edited.
 ├── chonk.Dockerfile    builds chonk.cpp from source (its build script fetches llama.cpp at its pinned base SHA)

@@ -17,6 +17,14 @@ MTP rollback) still open as of 2026-12-18.
 Other GGUFs: `antirez/mistral-5-nano-gguf` is DwarfStar (ds4) layout — untested in llama.cpp.
 `foobarbif/...-B70-GGUF` built from unmerged PRs.
 
+## Chat template / OpenClaw (2026-12-22)
+GGUF template `raise_exception`s unless user/assistant alternate; OpenClaw sends its context turn as a
+second consecutive user message → 500. `templates/mistral-5-nano.jinja` = GGUF template minus that check
+(consecutive user msgs each get their own `[INST]…[/INST]`), via `--chat-template-file` in `SERVER_ARGS`.
+Reasoning efforts are only `low|high|max`; `~/.openclaw/openclaw.json`'s model entry needs
+`compat: {supportedReasoningEfforts: [low,high,max], reasoningEffortMap: {minimal: low, medium: high, xhigh: max}}`
+(not managed here; agent sync keeps it since it only patches `contextWindow`/`input` of an existing entry).
+
 ## Fit
 55gb > 32gb VRAM. GGUF has 40 blocks + MTP head `blk.40` (params.json's 72-char pattern counts
 sublayers). Experts live in blocks 3-37 (28 blocks, ~1.8gb each); non-expert ~3gb (embd + output 1.7gb).

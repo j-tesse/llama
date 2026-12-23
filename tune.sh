@@ -43,7 +43,7 @@ for v in "${VARIANTS[@]}"; do
   # shellcheck disable=SC2086
   docker run -d --name "$CONTAINER" \
     --runtime nvidia --gpus all --restart no \
-    -v "${MODELS_DIR}/${NAME}:/model:ro" -p "${PORT}:${PORT}" --ipc=host \
+    -v "${MODELS_DIR}/${NAME}:/model:ro" -v "$PWD/templates:/templates:ro" -p "${PORT}:${PORT}" --ipc=host \
     --memory "$MEM_LIMIT" "${SERVER_ENV[@]/#/--env=}" \
     --health-cmd "curl -f http://localhost:${PORT}/health || exit 1" \
     --health-interval 30s --health-start-interval 5s --health-timeout 5s \

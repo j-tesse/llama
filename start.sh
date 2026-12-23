@@ -57,6 +57,7 @@ docker run -d --name "$CONTAINER" \
   --runtime nvidia --gpus all \
   --restart unless-stopped \
   -v "${MODELS_DIR}/${NAME}:/model:ro" \
+  -v "$PWD/templates:/templates:ro" \
   -p "${PORT}:${PORT}" \
   --ipc=host \
   --memory "$MEM_LIMIT" \
