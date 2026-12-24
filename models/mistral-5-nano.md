@@ -89,5 +89,19 @@ Same session, bench.sh / bench-spec.sh:
 | chonk, mmap, MTP n2 | 898-1142 | 2672-2796 | 3909-4023 | 118-142 | 162 |
 
 `needle-test.sh` PASS (3/3 at 22.6k) on chonk mmap + MTP. Chat output coherent at temp 0.7.
-Untried: `--ludicrous` (prunes cold experts, changes output), `CHONK_DUALBANK_ENABLE` (needs their DualBank GGUF),
+### Prefill sweep (2026-12-24): current config already best
+| config | runs | 0.6k | 4.6k | 18k | 45k | echo decode |
+|---|---|---|---|---|---|---|
+| **MTP n2 (current)** | 2 | 2638-2664 | 3765-4000 | 4790-4810 | 4594-4613 | 228-229 |
+| + `CHONK_SM120A_MXFP4_TC=1` | 2 | 2527-2660 | 3525-3696 | 4378-4391 | - | 243-244 |
+| no draft | 1 | 2892 | 4135 | 4966 | 4809-4811 | 149 |
+| no draft, layer-major, `-b 16384` | 1 | 2375 | 3616 | 4056 | 3809-3825 | 145 |
+| no draft, layer-major + TC | 1 | 2436 | 3360 | 3754 | - | 144 |
+
+45k: 2 requests on one server start, separate session. Needle PASS for all (22.6k).
+- FP4 tensor-core kernel: 18k prefill -9%, echo decode +6%.
+- `CHONK_PP_LAYER_MAJOR=1`: engaged (log: superbatch width 12288), still -21% at 45k. Raises the VRAM margin to
+  7.5gb (cache 21.0 → 16.0gb); code disables it while MTP drafting.
+
+Untried: `CHONK_SM120_MXFP4_W4A4=1` (4-bit activations, quality risk), `--ludicrous` (prunes cold experts, changes output), `CHONK_DUALBANK_ENABLE` (needs their DualBank GGUF),
 `--moe-cache-cpu-share` (launcher forbids >0 with drafting), `-np` > 1.

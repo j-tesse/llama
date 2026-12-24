@@ -27,10 +27,10 @@ def r(v, f='{:.0f}'):
     lo, hi = min(v), max(v)
     return f.format(lo) if f.format(lo) == f.format(hi) else f'{f.format(lo)}-{f.format(hi)}'
 
-print('| variant | runs | 0.6k | 4.6k | 18k | decode | VRAM gb |')
-print('|---|---|---|---|---|---|---|')
+print('| variant | runs | 0.6k | 4.6k | 18k | 45k | decode | VRAM gb |')
+print('|---|---|---|---|---|---|---|---|')
 for name, d in rows.items():
     if d['failed'] and not d['512']:
-        print(f'| {name} | - | failed to start | | | | |'); continue
-    print(f"| {name} | {len(d['512'])} | {r(d['512'])} | {r(d['4096'])} | {r(d['16384'])} | {r(d['dec'])} | {r(d['vram'], '{:.1f}')} |")
+        print(f'| {name} | - | failed to start | | | | | |'); continue
+    print(f"| {name} | {len(d['512'])} | {r(d['512'])} | {r(d['4096'])} | {r(d['16384'])} | {r(d['40000'])} | {r(d['dec'])} | {r(d['vram'], '{:.1f}')} |")
 EOF
