@@ -7,7 +7,7 @@ source ./model.conf
 
 # --- configuration ---------------------------------------------------------
 ENDPOINT="http://localhost:8000"
-PROMPT_TOKENS=(512 4096 16384)   # approximate prompt sizes to sweep
+PROMPT_TOKENS=(512 4096 16384 40000)   # approximate prompt sizes to sweep
 DECODE_TOKENS=150                # tokens to generate per run
 GPU_SAMPLE=1                     # 1 = sample PCIe/SM counters during each run
 # ---------------------------------------------------------------------------
@@ -39,7 +39,7 @@ print(json.dumps({
     gpucsv=$(mktemp); nvidia-smi dmon -s put -d 1 -c 600 >"$gpucsv" 2>/dev/null & mon=$!
   fi
 
-  local resp; resp=$(curl -s "$ENDPOINT/v1/chat/completions" -H 'Content-Type: application/json' -d "$body")
+  local resp; resp=$(curl -s "$ENDPOINT/v1/chat/completions" -H 'Content-Type: application/json' -d @- <<<"$body")
 
   [ -n "$mon" ] && { kill "$mon" 2>/dev/null || true; wait "$mon" 2>/dev/null || true; }
 

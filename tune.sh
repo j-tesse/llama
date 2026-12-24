@@ -16,10 +16,15 @@ THREADS=12
 LOAD_MODE=none      # same as start.sh
 RESULTS="tune.results"
 
-# name|extra llama-server args, appended after model.conf's SERVER_ARGS (last flag wins)
+# name|extra llama-server args|extra env; both appended after model.conf's (last wins). NOSPEC in args drops --spec-*
 VARIANTS=(
-  "chonk_mtp2_mmap   |"
-  "chonk_mtp2_pinned |-lm none"
+  "mtp_base          ||"
+  "mtp_fp4tc         ||CHONK_SM120A_MXFP4_TC=1"
+  "nospec_base       |NOSPEC|"
+  "nospec_lm         |NOSPEC --batch-size 16384|CHONK_PP_LAYER_MAJOR=1"
+  "nospec_lm_fp4tc   |NOSPEC --batch-size 16384|CHONK_PP_LAYER_MAJOR=1 CHONK_SM120A_MXFP4_TC=1"
+  "mtp_base          ||"
+  "mtp_fp4tc         ||CHONK_SM120A_MXFP4_TC=1"
 )
 # ---------------------------------------------------------------------------
 
@@ -28,15 +33,24 @@ say() { echo -e "${C}==>${RS} $*"; }
 
 cleanup() { docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; }
 vllm=$(docker ps -q --filter "name=vllm_")
-trap 'cleanup; [ -z "$vllm" ] || docker start $vllm >/dev/null' EXIT
+serve=$(docker ps -q --filter "name=^${SERVE_CONTAINER}$")
+trap 'cleanup; [ -z "$vllm$serve" ] || docker start $vllm $serve >/dev/null' EXIT
 
 [ -z "$vllm" ] || docker stop $vllm >/dev/null
-docker ps -q --filter "name=^${SERVE_CONTAINER}$" | xargs -r docker stop >/dev/null
+[ -z "$serve" ] || docker stop $serve >/dev/null
 
 : >"$RESULTS"
 for v in "${VARIANTS[@]}"; do
-  name="${v%%|*}"; args="${v#*|}"; name="${name// /}"
-  say "variant ${name}: ${args}"
+  IFS='|' read -r name args env <<<"$v"; name="${name// /}"
+  say "variant ${name}: ${args} ${env}"
+  base=("${SERVER_ARGS[@]}")
+  if [[ $args == *NOSPEC* ]]; then
+    args="${args//NOSPEC/}"; base=()
+    for ((i = 0; i < ${#SERVER_ARGS[@]}; i++)); do
+      [[ ${SERVER_ARGS[i]} == --spec-* ]] && { i=$((i + 1)); continue; }
+      base+=("${SERVER_ARGS[i]}")
+    done
+  fi
   cleanup
   sleep 3
 
@@ -44,7 +58,7 @@ for v in "${VARIANTS[@]}"; do
   docker run -d --name "$CONTAINER" \
     --runtime nvidia --gpus all --restart no \
     -v "${MODELS_DIR}/${NAME}:/model:ro" -v "$PWD/templates:/templates:ro" -p "${PORT}:${PORT}" --ipc=host \
-    --memory "$MEM_LIMIT" "${SERVER_ENV[@]/#/--env=}" \
+    --memory "$MEM_LIMIT" "${SERVER_ENV[@]/#/--env=}" ${env:+$(printf -- '--env=%s ' $env)} \
     --health-cmd "curl -f http://localhost:${PORT}/health || exit 1" \
     --health-interval 30s --health-start-interval 5s --health-timeout 5s \
     --health-retries 120 --health-start-period 30s \
@@ -52,7 +66,7 @@ for v in "${VARIANTS[@]}"; do
     --model "/model/${MODEL_FILE}" --alias "$ALIAS" \
     --n-gpu-layers 999 --threads "$THREADS" --ctx-size "$CONTEXT_SIZE" --load-mode "$LOAD_MODE" \
     --parallel 1 --jinja --flash-attn on \
-    --host 0.0.0.0 --port "$PORT" "${SERVER_ARGS[@]}" $args >/dev/null
+    --host 0.0.0.0 --port "$PORT" "${base[@]}" $args >/dev/null
 
   ok=0
   for _ in $(seq 180); do
@@ -63,16 +77,17 @@ for v in "${VARIANTS[@]}"; do
   done
   if [ "$ok" != 1 ]; then
     echo -e "${R}${name}: failed to start${RS}"
-    { echo "### $name ($args)"; echo "FAILED TO START"; docker logs --tail 15 "$CONTAINER" 2>&1; } >>"$RESULTS"
+    { echo "### $name ($args $env)"; echo "FAILED TO START"; docker logs --tail 15 "$CONTAINER" 2>&1; } >>"$RESULTS"
     continue
   fi
 
   vram=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)
-  { echo "### $name ($args)  vram=${vram}MiB"
-    ./bench.sh 2>&1 | grep -E "n=|avg sm"
-    echo -n "  echo-test: "; ./bench-spec.sh 2>&1 | head -1
-    docker stop -t 30 "$CONTAINER" >/dev/null; docker logs "$CONTAINER" 2>&1 | grep -E "MoE cache size|slots|hit rate" || true; } >>"$RESULTS"
-  tail -n 8 "$RESULTS"
+  { echo "### $name ($args $env)  vram=${vram}MiB"
+    ./bench.sh 2>&1 | grep -E "n=|avg sm" || true
+    echo -n "  echo-test: "; ./bench-spec.sh 2>&1 | head -1 || true
+    echo -n "  needle: "; ./needle-test.sh 2>&1 | tr '\n' ' ' || true; echo
+    docker stop -t 30 "$CONTAINER" >/dev/null; docker logs "$CONTAINER" 2>&1 | grep -E "moe-cache-mib  |superbatch|slots|hit rate" | sort -u -k5 | head -8 || true; } >>"$RESULTS"
+  tail -n 16 "$RESULTS"
 done
 
 say "results in ${RESULTS}"
